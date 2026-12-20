@@ -356,6 +356,9 @@
   .notif.red { background: #B91C1C; }
 
   /* ═══ CARTES STOCK CLIQUABLES ═══ */
+  .kpi-card.clickable { cursor: pointer; transition: var(--transition); }
+  .kpi-card.clickable:hover { box-shadow: var(--shadow-md); transform: translateY(-2px); }
+  .kpi-card.clickable .kpi-label::after { content: ' →'; opacity: 0.5; }
   .mini-stat.clickable { cursor: pointer; transition: var(--transition); }
   .mini-stat.clickable:hover { border-color: var(--border-strong); box-shadow: var(--shadow-md); transform: translateY(-2px); }
   .mini-stat.clickable .ms-label::after { content: ' →'; opacity: 0.5; }
@@ -705,7 +708,7 @@
             <div class="kpi-value" style="color:var(--red)" id="stat-impaye">0 MAD</div>
             <div class="kpi-sub" id="stat-impaye-sub">Factures impayées</div>
           </div>
-          <div class="kpi-card green">
+          <div class="kpi-card green clickable" onclick="ouvrirListeDashboard('factures')" title="Voir toutes les factures">
             <div class="kpi-icon-wrap">
               <div class="kpi-icon"><i data-lucide="file-text"></i></div>
             </div>
@@ -713,7 +716,7 @@
             <div class="kpi-value" id="stat-factures">0</div>
             <div class="kpi-sub" id="stat-factures-sub">émises au total</div>
           </div>
-          <div class="kpi-card amber">
+          <div class="kpi-card amber clickable" onclick="ouvrirListeDashboard('devis')" title="Voir tous les devis">
             <div class="kpi-icon-wrap">
               <div class="kpi-icon"><i data-lucide="file-pen"></i></div>
             </div>
@@ -7503,6 +7506,14 @@ function genererGrandLivreFournisseurs(format) {
   _pdfRapportFooter(pdf, 'Grand livre fournisseurs');
   pdf.save('grand-livre-fournisseurs-' + _getRapportPeriode().debut + '-' + _getRapportPeriode().fin + '.pdf');
   notify('Grand livre fournisseurs exporté (PDF)', 'green');
+}
+
+// Tableau de bord : clic sur « Factures émises » / « Devis » → liste complète (filtres remis à zéro)
+function ouvrirListeDashboard(page) {
+  const s = document.getElementById('search-' + page), f = document.getElementById('filter-' + page + '-statut');
+  if (s) s.value = '';
+  if (f) f.value = '';
+  goPage(page, document.querySelector('.nav-item[onclick*="\'' + page + '\'"]'));
 }
 
 // ── Prix client : consultation rapide devant un client (prix de vente HT uniquement) ──
