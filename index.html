@@ -568,6 +568,10 @@
         <i data-lucide="shopping-cart" class="nav-icon"></i>
         Vente comptoir
       </div>
+      <div class="nav-item" onclick="ouvrirPrixClient()" title="Rechercher un article et voir uniquement son prix de vente HT">
+        <i data-lucide="tag" class="nav-icon"></i>
+        Prix client
+      </div>
       <div class="nav-item" onclick="goPage('livraisons',this)">
         <svg class="nav-icon" viewBox="0 0 16 16" fill="none"><rect x="1" y="5" width="9" height="8" rx="1" stroke="currentColor" stroke-width="1.3"/><path d="M10 7h3.5l1.5 3v3H10V7z" stroke="currentColor" stroke-width="1.3"/><circle cx="3.5" cy="14" r="1.5" fill="currentColor"/><circle cx="12.5" cy="14" r="1.5" fill="currentColor"/></svg>
         Bons de livraison
@@ -678,6 +682,7 @@
           <div class="dash-hero-actions">
             <button class="hero-btn" onclick="openDocModal('devis')"><i data-lucide="file-text"></i> Nouveau devis</button>
             <button class="hero-btn" onclick="ouvrirVenteComptoir()"><i data-lucide="shopping-cart"></i> Vente comptoir</button>
+            <button class="hero-btn" onclick="ouvrirPrixClient()"><i data-lucide="tag"></i> Prix client</button>
         <button class="hero-btn primary" onclick="openDocModal('facture')"><i data-lucide="wallet"></i> Nouvelle facture</button>
           </div>
         </div>
@@ -2095,6 +2100,19 @@
     </div>
     <div class="modal-footer">
       <button class="btn btn-primary" onclick="closeModal('modal-rapports')">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-prix-client" style="display:none" onclick="if(event.target===this)closeModal('modal-prix-client')">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-header">
+      <span class="modal-title"><i data-lucide="tag"></i> Prix client</span>
+      <button class="modal-close" onclick="closeModal('modal-prix-client')"><i data-lucide="x"></i></button>
+    </div>
+    <div class="modal-body">
+      <input id="prix-client-q" type="search" autocomplete="off" placeholder="Référence, nom, couleur…" oninput="rechercherPrixClient()" style="width:100%;font-size:16px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface)">
+      <div id="prix-client-res" style="margin-top:14px;display:flex;flex-direction:column;gap:8px"></div>
     </div>
   </div>
 </div>
@@ -7485,6 +7503,34 @@ function genererGrandLivreFournisseurs(format) {
   _pdfRapportFooter(pdf, 'Grand livre fournisseurs');
   pdf.save('grand-livre-fournisseurs-' + _getRapportPeriode().debut + '-' + _getRapportPeriode().fin + '.pdf');
   notify('Grand livre fournisseurs exporté (PDF)', 'green');
+}
+
+// ── Prix client : consultation rapide devant un client (prix de vente HT uniquement) ──
+function _normPrix(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+function ouvrirPrixClient() {
+  const q = document.getElementById('prix-client-q');
+  q.value = '';
+  rechercherPrixClient();
+  openModal('modal-prix-client');
+  setTimeout(() => q.focus(), 100);
+}
+function rechercherPrixClient() {
+  const box = document.getElementById('prix-client-res');
+  const mots = _normPrix(document.getElementById('prix-client-q').value).split(/\s+/).filter(Boolean);
+  if (!mots.length) { box.innerHTML = '<div style="color:var(--text2);font-size:13px;text-align:center;padding:16px">Tapez une référence ou un nom d\'article</div>'; return; }
+  const res = (state.produits || []).filter(p => {
+    const txt = _normPrix([p.ref, p.nom, p.famille, p.sousFamille, p.couleur, p.taille, p.collection].join(' '));
+    return mots.every(m => txt.includes(m));
+  }).slice(0, 30);
+  if (!res.length) { box.innerHTML = '<div style="color:var(--text2);font-size:13px;text-align:center;padding:16px">Aucun article trouvé</div>'; return; }
+  box.innerHTML = res.map(p => {
+    const details = [p.couleur, p.taille].filter(Boolean).map(escHtml).join(' · ');
+    return '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface2)">' +
+      '<div style="min-width:0"><div style="font-weight:600;overflow-wrap:anywhere">' + escHtml(p.nom || '—') + '</div>' +
+      '<div style="font-size:12px;color:var(--text2);font-family:\'JetBrains Mono\',monospace">' + escHtml(p.ref || '') + (details ? ' · ' + details : '') + '</div></div>' +
+      '<div style="text-align:right;white-space:nowrap"><div style="font-size:20px;font-weight:700;color:var(--accent)">' + fmtMAD(p.prixVente || 0) + '</div>' +
+      '<div style="font-size:11px;color:var(--text2)">HT</div></div></div>';
+  }).join('');
 }
 
 function ouvrirCalculatriceTVA() {
