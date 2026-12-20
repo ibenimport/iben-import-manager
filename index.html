@@ -4,11 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>IBEN IMPORT manager — Gestion Commerciale</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.7/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" integrity="sha384-fCAW/rDWORTbQXSiB7mOg0QtQ5c+r0f544y6XoKjuVva0nMBlCpNUjiFeG5iMdS3" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" integrity="sha384-ieG+IKD0d/ZPXyCBTMVAbqsQdns8QGJR/e26WMw7M4fkaI/rHcS/YIoi+ah9WGge" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.7/dist/umd/supabase.min.js" integrity="sha384-tD6X9wDfTRdKpuPoHFZrVW2RXjSYSWjLBPWXxpHprWWl9eaHlwl05aRjHsiKF97n" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
@@ -1147,8 +1147,7 @@
           <div class="sep"></div>
           <div class="section-title"><i data-lucide="lock"></i> Code de sécurité</div>
           <div style="font-size:12px;color:var(--text2);margin-bottom:10px;line-height:1.7">
-            Ce code protège les opérations destructives (réinitialisation stocks/mouvements). Par défaut : <code style="background:var(--surface2);padding:2px 6px;border-radius:4px;font-family:'JetBrains Mono',monospace">06121984</code>.
-            <strong>Pensez à le personnaliser</strong> et à le noter dans un endroit sûr.
+            Ce code protège les modifications et suppressions de documents ainsi que les opérations de réinitialisation. Il n'existe <strong>pas de code par défaut</strong> : il vous est demandé de le créer à la première action protégée. Notez-le dans un endroit sûr.
           </div>
           <button class="btn btn-sm" onclick="changerCodeSecurite()" style="border-color:var(--accent);color:var(--accent)"><i data-lucide="key-round"></i> Modifier le code de sécurité</button>
 
@@ -2744,9 +2743,33 @@ let previewDocCat = '';
 // ============================================================
 //  PERSISTENCE
 // ============================================================
+// ── Sécurité : neutralise les caractères qui permettraient d'injecter du code dans les pages ──
+// (noms, notes, imports CSV… sont affichés en HTML : < > " et les entités HTML sont remplacés
+//  par des caractères visuellement proches et inoffensifs). Les images (data:) ne sont pas touchées.
+function neutraliserTexte(t) {
+  if (typeof t !== 'string' || t.startsWith('data:image/')) return t;
+  return t.replace(/</g, '‹').replace(/>/g, '›').replace(/"/g, '″').replace(/&(?=#|[a-zA-Z][a-zA-Z0-9]*;)/g, '＆');
+}
+function neutraliserDonnees(v) {
+  if (typeof v === 'string') return neutraliserTexte(v);
+  if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) v[i] = neutraliserDonnees(v[i]); return v; }
+  if (v && typeof v === 'object') { for (const k of Object.keys(v)) v[k] = neutraliserDonnees(v[k]); return v; }
+  return v;
+}
+// ── Cache local : une clé par utilisateur, effacée à la déconnexion ──
+const LEGACY_CACHE_KEY = 'bizmanager_data';
+function cleCacheLocal() { return currentUser ? 'bizmanager_data_' + currentUser.id : null; }
+function effacerCacheLocal() {
+  try {
+    Object.keys(localStorage).filter(k => k === LEGACY_CACHE_KEY || k.startsWith('bizmanager_data_')).forEach(k => localStorage.removeItem(k));
+  } catch (e) {}
+}
+
 function save() {
-  // 1. Sauvegarde locale (fallback hors-ligne)
-  try { localStorage.setItem('bizmanager_data', JSON.stringify(state)); } catch(e) {}
+  neutraliserDonnees(state);
+  // 1. Sauvegarde locale (fallback hors-ligne), uniquement pour l'utilisateur connecté
+  const cle = cleCacheLocal();
+  if (cle) { try { localStorage.setItem(cle, JSON.stringify(state)); } catch(e) {} }
   // 2. Sync cloud (debounced) si connecté
   if (currentUser && !isLoadingFromCloud) {
     sauvegarderVersCloud();
@@ -2768,8 +2791,9 @@ async function chargerDepuisCloud() {
 
     if (data && data.app_state && Object.keys(data.app_state).length > 1) {
       // Cloud a des données : utiliser
-      state = { ...state, ...data.app_state };
-      try { localStorage.setItem('bizmanager_data', JSON.stringify(state)); } catch(e) {}
+      state = neutraliserDonnees({ ...state, ...data.app_state });
+      const cle = cleCacheLocal();
+      if (cle) { try { localStorage.setItem(cle, JSON.stringify(state)); } catch(e) {} }
       notify('Données chargées depuis le cloud', 'green');
     } else {
       // Première fois → si on a des données locales, les pousser au cloud
@@ -2828,7 +2852,7 @@ async function sauvegarderVersCloudImmediat() {
     }
     _syncPending = false;
     state.settings.lastBackupAt = new Date().toISOString();
-    try { localStorage.setItem('bizmanager_data', JSON.stringify(state)); } catch(e) {}
+    { const cle = cleCacheLocal(); if (cle) { try { localStorage.setItem(cle, JSON.stringify(state)); } catch(e) {} } }
     rafraichirIndicateurSync('synced');
   } catch (e) {
     console.error('Erreur sync cloud:', e);
@@ -2866,9 +2890,11 @@ function rafraichirInfoUtilisateur() {
 // ============================================================
 function load() {
   try {
-    const d = localStorage.getItem('bizmanager_data');
+    const cle = cleCacheLocal();
+    if (!cle) return; // jamais de données avant authentification
+    const d = localStorage.getItem(cle) || localStorage.getItem(LEGACY_CACHE_KEY);
     if (d) {
-      const parsed = JSON.parse(d);
+      const parsed = neutraliserDonnees(JSON.parse(d));
       state = { ...state, ...parsed };
       // Si l'utilisateur n'a pas encore de familles, on initialise avec les valeurs par défaut
       if (!state.familles || Object.keys(state.familles).length === 0) {
@@ -6352,14 +6378,26 @@ function resetFamilles() {
 // ============================================================
 //  RÉINITIALISATION DES MOUVEMENTS / STOCKS
 // ============================================================
-// Code de sécurité par défaut (peut être personnalisé dans Paramètres)
-const DEFAULT_SECURITY_CODE = '06121984';
-
+// Code de sécurité personnel (aucun code par défaut : il serait lisible dans le code source public)
+// NB : c'est une protection contre les erreurs de manipulation, pas un contrôle d'accès serveur.
 function getSecurityCode() {
-  return (state.settings && state.settings.securityCode) || DEFAULT_SECURITY_CODE;
+  return (state.settings && state.settings.securityCode) || '';
 }
-
+function definirCodeSecuriteInitial() {
+  alert('Pour protéger les modifications et suppressions, choisissez votre code de sécurité personnel (4 à 12 caractères).');
+  const nouveau = prompt('Nouveau code de sécurité (4 à 12 caractères) :');
+  if (nouveau === null) return false;
+  const clean = nouveau.trim();
+  if (clean.length < 4 || clean.length > 12) { notify('Le code doit faire entre 4 et 12 caractères', 'red'); return false; }
+  const confirm2 = prompt('Confirmez le code :');
+  if (confirm2 === null || confirm2.trim() !== clean) { notify('Les codes ne correspondent pas', 'red'); return false; }
+  state.settings.securityCode = clean;
+  save();
+  notify('Code de sécurité enregistré. Notez-le bien.', 'green');
+  return true;
+}
 function askSecurityCode(actionLabel) {
+  if (!getSecurityCode()) return definirCodeSecuriteInitial();
   const code = prompt('Action protégée : ' + actionLabel + '\n\nVeuillez saisir le code de sécurité pour confirmer :');
   if (code === null) return false; // annulé
   if (code.trim() !== getSecurityCode()) {
@@ -6371,6 +6409,7 @@ function askSecurityCode(actionLabel) {
 
 // Permet de changer le code dans Paramètres
 function changerCodeSecurite() {
+  if (!getSecurityCode()) { definirCodeSecuriteInitial(); return; }
   const ancien = prompt('Saisissez l\'ancien code de sécurité :');
   if (ancien === null) return;
   if (ancien.trim() !== getSecurityCode()) {
@@ -6911,6 +6950,10 @@ function _filtrerParPeriode(items, dateField) {
 
 // Télécharge un fichier CSV
 function _downloadCSV(filename, csvContent) {
+  // Sécurité : une cellule commençant par = + - @ (hors nombre) serait exécutée comme formule par Excel
+  csvContent = csvContent.split('\n').map(ligne => ligne.split(';').map(c =>
+    (/^[=+@\t\r]/.test(c) || (/^-/.test(c) && !/^-?\d+([.,]\d+)?$/.test(c))) ? "'" + c : c
+  ).join(';')).join('\n');
   const BOM = '﻿'; // BOM UTF-8 pour Excel
   const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -10357,15 +10400,13 @@ document.addEventListener('keydown', function(e) {
 //  ☁️ DÉMARRAGE — Authentification Supabase + chargement
 // ============================================================
 async function demarrerApp() {
-  // 1. Charger localStorage (fallback hors-ligne)
-  load();
-
-  // 2. Initialiser Supabase
+  // 1. Initialiser Supabase (les données ne sont chargées qu'après authentification)
   initSupabaseClient();
   if (!sb) {
-    console.error('Supabase non disponible — démarrage en mode local seulement');
-    masquerAuthOverlay();
-    rafraichirIndicateurSync('offline');
+    // Sécurité : sans service d'authentification, l'application reste verrouillée
+    console.error('Supabase non disponible — application verrouillée');
+    montrerAuthOverlay();
+    afficherAuthError('Connexion au serveur impossible. Vérifiez votre connexion internet puis rechargez la page.');
     return;
   }
 
@@ -10383,6 +10424,7 @@ async function demarrerApp() {
       return;
     }
     if (event === 'SIGNED_OUT') {
+      effacerCacheLocal();
       currentUser = null;
       location.reload();
     }
@@ -10619,9 +10661,11 @@ function montrerAuthOverlay() {
 
 // Étape post-login : charger état depuis cloud et démarrer l'app
 async function apresLogin() {
+  load(); // cache local de cet utilisateur (secours si le cloud est lent)
   masquerAuthOverlay();
   notify('Bienvenue ! Chargement de vos données...', 'green');
   await chargerDepuisCloud();
+  try { localStorage.removeItem(LEGACY_CACHE_KEY); } catch (e) {} // ancien cache partagé : supprimé après migration
   renderDashboard();
   rafraichirIndicateurSync('synced');
   rafraichirInfoUtilisateur();
@@ -10629,9 +10673,11 @@ async function apresLogin() {
 
 async function deconnexion() {
   if (!sb || !confirm('Se déconnecter ? Vos données restent en sécurité dans le cloud.')) return;
+  // Sécurité : les données ne restent pas dans ce navigateur après déconnexion
+  if (_syncPending) { try { await sauvegarderVersCloudImmediat(); } catch (e) {} }
+  effacerCacheLocal();
   await sb.auth.signOut();
   currentUser = null;
-  // Reset state local (mais garder localStorage en backup)
   location.reload();
 }
 
