@@ -1161,6 +1161,14 @@
           <button class="btn btn-sm" onclick="changerCodeSecurite()" style="border-color:var(--accent);color:var(--accent)"><i data-lucide="key-round"></i> Modifier le code de sécurité</button>
 
           <div class="sep"></div>
+          <div class="section-title"><i data-lucide="shield-check"></i> Sauvegarde de vos données</div>
+          <div style="font-size:12px;color:var(--text2);margin-bottom:10px;line-height:1.7">
+            Télécharge une copie complète (clients, produits, stocks, devis, factures, BL, achats…) sur votre appareil. Rien n'est modifié dans l'application.<br>
+            <strong>Fichier confidentiel</strong> : il contient vos prix d'achat et vos clients. Gardez-le dans un endroit sûr et ne l'envoyez à personne.
+          </div>
+          <button class="btn btn-sm btn-primary" onclick="telechargerSauvegarde()"><i data-lucide="download"></i> Télécharger une sauvegarde</button>
+
+          <div class="sep"></div>
           <div class="section-title">Données & Maintenance</div>
           <div style="font-size:12px;color:var(--text2);margin-bottom:14px;line-height:1.7">
             Actions de remise à zéro. <strong style="color:var(--red)">Attention</strong> : ces opérations sont irréversibles. Pensez à exporter vos données avant si nécessaire.<br>
@@ -6461,8 +6469,29 @@ function changerCodeSecurite() {
   notify('Code de sécurité mis à jour. Notez-le bien.', 'green');
 }
 
-// ☁️ Mode cloud uniquement — les sauvegardes manuelles locales (.json) ont été retirées
-// Les données sont automatiquement synchronisées avec Supabase à chaque modification
+// Les données sont automatiquement synchronisées avec Supabase à chaque modification.
+// Copie complète téléchargeable (lecture seule : ne modifie pas l'état). Le code de sécurité n'y figure pas.
+function telechargerSauvegarde() {
+  if (!currentUser) { notify('Connectez-vous d\'abord', 'red'); return; }
+  const n = k => (state[k] || []).length;
+  if (!['clients', 'produits', 'devis', 'factures', 'livraisons', 'importations', 'stocks'].some(k => n(k) > 0)) {
+    notify('Aucune donnée à sauvegarder. Vérifiez votre connexion puis rechargez la page.', 'red');
+    return;
+  }
+  const donnees = JSON.parse(JSON.stringify(state));
+  if (donnees.settings) delete donnees.settings.securityCode;
+  const d = new Date(), z = x => String(x).padStart(2, '0');
+  const contenu = { application: 'IBEN IMPORT manager', format: 1, date: d.toISOString(), donnees };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(contenu, null, 2)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'sauvegarde-iben-import-' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '-' + z(d.getHours()) + 'h' + z(d.getMinutes()) + '.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  notify('Sauvegarde créée : ' + n('produits') + ' produits, ' + n('clients') + ' clients, ' + n('factures') + ' factures, ' + n('livraisons') + ' BL', 'green');
+}
 
 function resetMouvements() {
   const nb = state.mouvements.length;
