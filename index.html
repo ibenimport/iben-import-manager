@@ -3060,6 +3060,10 @@ function closeModal(id) {
 function openModal(id) {
   document.getElementById(id).style.display = 'flex';
 }
+// Tri des documents : date la plus récente d'abord, puis numéro le plus grand (032, 031, 030…)
+function triDocs(a, b) {
+  return (b.date || '').localeCompare(a.date || '') || (b.num || '').localeCompare(a.num || '', 'fr', { numeric: true });
+}
 function badgeForStatut(s) {
   const map = {
     // Statuts
@@ -3474,7 +3478,7 @@ function renderDashboard() {
   state.factures.forEach(f => {
     ca += f.ttc || 0;
     const reste = (f.ttc || 0) - (f.paye || 0);
-    if (reste > 0) { impaye += reste; nbImpaye++; }
+    if (reste > 0.01) { impaye += reste; nbImpaye++; }
   });
   document.getElementById('stat-devis').textContent = totalDevis;
   document.getElementById('stat-devis-sub').textContent = state.devis.filter(d => d.statut === 'En attente').length + ' en attente';
@@ -3496,7 +3500,7 @@ function renderDashboard() {
     ...state.devis.map(d => ({ ...d, _cat: 'Devis' })),
     ...state.factures.map(f => ({ ...f, _cat: 'Facture' })),
     ...state.livraisons.map(l => ({ ...l, _cat: 'BL' }))
-  ].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 8);
+  ].sort(triDocs).slice(0, 8);
 
   const tbody = document.getElementById('dash-table-body');
   if (!all.length) {
@@ -3545,7 +3549,7 @@ function renderDevis() {
     const match = !q || (d.num || '').toLowerCase().includes(q) || (cl.nom || '').toLowerCase().includes(q) || (d.objet || '').toLowerCase().includes(q);
     const statMatch = !sf || d.statut === sf;
     return match && statMatch;
-  }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  }).sort(triDocs);
 
   document.getElementById('devis-tbody').innerHTML = list.length ? list.map(d => {
     const cl = getClient(d.clientId);
@@ -3592,7 +3596,7 @@ function renderFactures() {
   let list = state.factures.filter(f => {
     const cl = getClient(f.clientId);
     // « À encaisser » : même calcul que la carte du tableau de bord (impayées + partielles)
-    const statMatch = !sf || (sf === 'a-encaisser' ? (f.ttc || 0) - (f.paye || 0) > 0 : f.statut === sf);
+    const statMatch = !sf || (sf === 'a-encaisser' ? (f.ttc || 0) - (f.paye || 0) > 0.01 : f.statut === sf);
     if (!q) return statMatch;
 
     // 1. Recherche texte classique (n° facture, nom client)
@@ -3617,7 +3621,7 @@ function renderFactures() {
     }
 
     return (textMatch || amountMatch) && statMatch;
-  }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  }).sort(triDocs);
 
   document.getElementById('factures-tbody').innerHTML = list.length ? list.map(f => {
     const cl = getClient(f.clientId);
@@ -3631,7 +3635,7 @@ function renderFactures() {
       <td>${fmtMAD(f.tva)}</td>
       <td>${fmtMAD(f.ttc)}</td>
       <td style="color:var(--green)">${fmtMAD(f.paye)}</td>
-      <td style="color:${reste > 0 ? 'var(--red)' : 'var(--text3)'}">${fmtMAD(reste)}</td>
+      <td style="color:${reste > 0.01 ? 'var(--red)' : 'var(--text3)'}">${fmtMAD(Math.abs(reste) <= 0.01 ? 0 : reste)}</td>
       <td>${badgeForStatut(f.statut)}</td>
       <td class="actions">
         <button class="action-btn blue" onclick="previewDoc('${f.id}','facture')">PDF</button>
@@ -3652,7 +3656,7 @@ function renderLivraisons() {
   let list = state.livraisons.filter(l => {
     const cl = getClient(l.clientId);
     return !q || (l.num || '').toLowerCase().includes(q) || (cl.nom || '').toLowerCase().includes(q);
-  }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  }).sort(triDocs);
 
   document.getElementById('livraisons-tbody').innerHTML = list.length ? list.map(l => {
     const cl = getClient(l.clientId);
@@ -4005,7 +4009,7 @@ function afficherDetailClient(id) {
           <thead><tr><th>N°</th><th>Date</th><th>Échéance</th><th style="text-align:right">Montant TTC</th><th style="text-align:right">Payé</th><th style="text-align:right">Reste</th><th>Statut</th></tr></thead>
           <tbody>
             ${factures.length === 0 ? '<tr><td colspan="7" style="text-align:center;padding:18px;color:var(--text3);font-style:italic">Aucune facture</td></tr>' :
-              [...factures].sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(f => {
+              [...factures].sort(triDocs).map(f => {
                 const paye = _calculerTotalPaye(f) || f.paye || 0;
                 const reste = (f.ttc || 0) - paye;
                 const statut = reste <= 0.01 ? '<span class="badge badge-green">Payée</span>'
@@ -4112,7 +4116,7 @@ function afficherDetailFournisseur(id) {
           <thead><tr><th>N°</th><th>Date</th><th>Réf. facture</th><th>Articles</th><th style="text-align:right">Total HT</th><th style="text-align:right">Reste</th><th>Statut</th></tr></thead>
           <tbody>
             ${achats.length === 0 ? '<tr><td colspan="7" style="text-align:center;padding:18px;color:var(--text3);font-style:italic">Aucun achat</td></tr>' :
-              [...achats].sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(a => {
+              [...achats].sort(triDocs).map(a => {
                 const paye = _calculerTotalPaye(a);
                 const reste = (a.ht || 0) - paye;
                 const statut = reste <= 0.01 ? '<span class="badge badge-green">Payé</span>'
@@ -4267,7 +4271,7 @@ function exportPDFFicheClient() {
   pdf.text('Historique des factures (' + factures.length + ')', ML, y);
   y += 4;
 
-  const facturesRows = [...factures].sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(f => {
+  const facturesRows = [...factures].sort(triDocs).map(f => {
     const paye = _calculerTotalPaye(f) || f.paye || 0;
     const reste = (f.ttc || 0) - paye;
     const statut = reste <= 0.01 ? 'Payée' : paye > 0 ? 'Partielle' : 'Impayée';
@@ -4478,7 +4482,7 @@ function exportPDFFicheFournisseur() {
   pdf.text('Historique des achats (' + achats.length + ')', ML, y);
   y += 4;
 
-  const achatsRows = [...achats].sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(a => {
+  const achatsRows = [...achats].sort(triDocs).map(a => {
     const paye = _calculerTotalPaye(a);
     const reste = (a.ht || 0) - paye;
     const statut = reste <= 0.01 ? 'Payé' : paye > 0 ? 'Partiel' : 'À payer';
@@ -5326,7 +5330,7 @@ function ouvrirFacturerBL(clientId, blId) {
 function renderFacturerBL() {
   const cid = document.getElementById('fbl-client').value;
   const bls = state.livraisons.filter(l => blEstAFacturer(l) && l.clientId === cid)
-    .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    .sort((a, b) => triDocs(b, a));
   const pre = window.__fblPreselect;
   window.__fblPreselect = null;
   document.getElementById('fbl-liste').innerHTML = `
@@ -5359,7 +5363,7 @@ function majTotalFacturerBL() {
 function facturerBLSelectionnes() {
   const ids = [...document.querySelectorAll('.fbl-chk:checked')].map(c => c.value);
   const bls = state.livraisons.filter(l => ids.includes(l.id) && blEstAFacturer(l))
-    .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    .sort((a, b) => triDocs(b, a));
   if (!bls.length) { notify('Sélectionnez au moins un BL', 'red'); return; }
   const nums = bls.map(l => l.num).join(', ');
   if (!confirm('Créer une facture pour ' + bls.length + ' BL ?\n\n' + nums + '\n\nLe stock ne sera pas retiré une deuxième fois.')) return;
@@ -7040,7 +7044,7 @@ function _pdfRapportFooter(pdf, titre) {
 
 // ═══ JOURNAL DES VENTES ═══
 function genererJournalVentes(format) {
-  const factures = _filtrerParPeriode(state.factures || [], 'date').sort((a,b) => (a.date||'').localeCompare(b.date||''));
+  const factures = _filtrerParPeriode(state.factures || [], 'date').sort((a, b) => triDocs(b, a));
   if (factures.length === 0) { notify('Aucune facture sur cette période', 'amber'); return; }
 
   const rows = factures.map(f => {
@@ -7129,7 +7133,7 @@ function genererJournalVentes(format) {
 
 // ═══ JOURNAL DES ACHATS ═══
 function genererJournalAchats(format) {
-  const achats = _filtrerParPeriode(state.importations || [], 'date').sort((a,b) => (a.date||'').localeCompare(b.date||''));
+  const achats = _filtrerParPeriode(state.importations || [], 'date').sort((a, b) => triDocs(b, a));
   if (achats.length === 0) { notify('Aucun achat sur cette période', 'amber'); return; }
 
   const rows = achats.map(a => {
@@ -9474,7 +9478,7 @@ function renderImportations() {
     const a = !an || (i.date||'').startsWith(an);
     const t = !ft || tType === ft;
     return m && a && t;
-  }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  }).sort(triDocs);
 
   // ── Stats globales ──
   const totalValeur = state.importations.reduce((s, i) => s + (i.ht || 0), 0);
