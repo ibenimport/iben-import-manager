@@ -700,7 +700,7 @@
             <div class="kpi-value" id="stat-ca">0 MAD</div>
             <div class="kpi-sub">Total cumulé sur toutes les factures</div>
           </div>
-          <div class="kpi-card red">
+          <div class="kpi-card red clickable" onclick="ouvrirListeDashboard('factures', 'a-encaisser')" title="Voir les factures à encaisser">
             <div class="kpi-icon-wrap">
               <div class="kpi-icon"><i data-lucide="clock"></i></div>
             </div>
@@ -898,6 +898,7 @@
           </div>
           <select class="filter-select" id="filter-factures-statut" onchange="renderFactures()">
             <option value="">Tous les statuts</option>
+            <option value="a-encaisser">À encaisser (reste à payer)</option>
             <option value="Payée">Payée</option>
             <option value="Partielle">Partiellement payée</option>
             <option value="Impayée">Impayée</option>
@@ -3590,7 +3591,8 @@ function renderFactures() {
 
   let list = state.factures.filter(f => {
     const cl = getClient(f.clientId);
-    const statMatch = !sf || f.statut === sf;
+    // « À encaisser » : même calcul que la carte du tableau de bord (impayées + partielles)
+    const statMatch = !sf || (sf === 'a-encaisser' ? (f.ttc || 0) - (f.paye || 0) > 0 : f.statut === sf);
     if (!q) return statMatch;
 
     // 1. Recherche texte classique (n° facture, nom client)
@@ -7508,11 +7510,11 @@ function genererGrandLivreFournisseurs(format) {
   notify('Grand livre fournisseurs exporté (PDF)', 'green');
 }
 
-// Tableau de bord : clic sur « Factures émises » / « Devis » → liste complète (filtres remis à zéro)
-function ouvrirListeDashboard(page) {
+// Tableau de bord : clic sur une carte → liste correspondante (recherche vidée, filtre optionnel)
+function ouvrirListeDashboard(page, filtre = '') {
   const s = document.getElementById('search-' + page), f = document.getElementById('filter-' + page + '-statut');
   if (s) s.value = '';
-  if (f) f.value = '';
+  if (f) f.value = filtre;
   goPage(page, document.querySelector('.nav-item[onclick*="\'' + page + '\'"]'));
 }
 
